@@ -6,9 +6,13 @@ Encadeia o que hoje são três comandos manuais:
 
     1. garmin_sync.py     baixa atividades e wellness novos da API do Connect
     2. export_context.py  reprocessa e reescreve dados/processed/*.csv
-    3. registra o resultado em dados/.ultima_execucao.json
+    3. confere a qualidade das tabelas (src/processing/qualidade.py)
+    4. registra o resultado em dados/.ultima_execucao.json
 
-O passo 3 é o que torna a automação confiável. Tarefa agendada falha em
+O passo 3 existe porque "o script terminou" não quer dizer "o dado chegou":
+de out a dez/2026 o sono veio vazio e todas as execuções deram OK.
+
+O passo 4 é o que torna a automação confiável. Tarefa agendada falha em
 silêncio: o token expira, nada roda, e a interface segue mostrando os números da
 semana passada com a mesma cara de novo. Com o registro, o app diz "estes dados
 têm 9 dias" em vez de deixar você decidir treino em cima de dado velho.
@@ -40,6 +44,7 @@ from pathlib import Path
 
 from config import ROOT
 from processing.estado import registrar
+from processing.qualidade import checar_tudo
 
 SCRIPTS = Path(__file__).resolve().parent
 
@@ -67,6 +72,33 @@ def _rodar(nome: str, script: str, args: list[str] | None = None) -> dict:
     return {"nome": nome, "ok": ok, "detalhe": detalhe}
 
 
+def _checar_qualidade() -> dict:
+    """
+    Roda as checagens de qualidade e devolve o resultado no mesmo formato das
+    outras etapas. "aviso" só é impresso; "falha" faz a etapa falhar, e o app
+    passa a marcar os dados como suspeitos.
+    """
+    print(f"\n{'=' * 62}\nChecar qualidade\n{'=' * 62}")
+
+    try:
+        problemas = checar_tudo()
+    except Exception as erro:  # noqa: BLE001 - checagem quebrada não pode derrubar o registro
+        return {"nome": "Checar qualidade", "ok": False, "detalhe": f"erro: {erro}"}
+
+    if not problemas:
+        print("Tudo certo.")
+    for nivel, tabela, mensagem in problemas:
+        print(f"  {nivel.upper():6} {tabela}: {mensagem}")
+
+    falhas = [f"{tabela}: {mensagem}" for nivel, tabela, mensagem in problemas
+              if nivel == "falha"]
+    return {
+        "nome": "Checar qualidade",
+        "ok": not falhas,
+        "detalhe": "; ".join(falhas) if falhas else "ok",
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Atualização semanal do athlete-coach")
     parser.add_argument("--sem-rede", action="store_true",
@@ -87,6 +119,9 @@ def main() -> int:
     # e um CSV reconstruído a partir de dado antigo é melhor que nenhum CSV.
     etapas.append(_rodar("Reprocessar CSVs", "export_context.py"))
 
+    # Confere o resultado, não o processo: tabela reprocessada pode estar vazia.
+    etapas.append(_checar_qualidade())
+
     estado = registrar(etapas)
 
     print(f"\n{'=' * 62}")
@@ -98,6 +133,7 @@ def main() -> int:
 
     if not estado["ok"]:
         print("\nAlguma etapa falhou. O app vai marcar os dados como suspeitos.")
+        print("Se a falha for de qualidade, a lista acima diz qual dado faltou.")
         print("Se a falha for de sessão do Garmin, rode no terminal:")
         print("  python scripts/garmin_sync.py")
         return 1
