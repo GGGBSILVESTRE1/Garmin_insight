@@ -81,7 +81,8 @@ O `garmin_sync.py` (chamado pelo `atualizar.py`) tem duas fontes:
   Configurações → Personal API Key. Não pede MFA, então o agendador roda sozinho
   até a chave expirar (30 a 365 dias, você escolhe).
 - **`garminconnect`** (não-oficial): usada quando não há chave, e como fallback
-  só para o que a Personal API não entrega (VO2max). O login pode pedir MFA, então
+  só para o que a Personal API não entrega (tempo em zona por atividade, séries
+  de musculação, SpO2 diário). O login pode pedir MFA, então
   a primeira execução dessa fonte tem que ser manual.
 
 **Antes de confiar na Personal API, rode o teste exploratório** uma vez:

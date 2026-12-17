@@ -62,21 +62,24 @@ def test_401_renova_o_token_e_repete(tmp_path):
     assert srv.trocas_de_token == 2
 
 
-def test_rota_candidata_404_passa_para_a_proxima_e_memoriza(tmp_path):
-    srv = ServidorFalso({
-        "/usersummary-service/usersummary/daily/joao": (200, {"restingHeartRate": 50}),
-    })
-    c = cliente(srv, tmp_path, display_name="joao")
-    assert c.get_stats("2026-10-01") == {"restingHeartRate": 50}
-    srv.pedidos.clear()
-    c.get_stats("2026-10-02")
-    # Segunda vez vai direto na rota que funcionou
-    assert srv.pedidos == ["/usersummary-service/usersummary/daily/joao"]
+def test_sono_usa_o_endereco_oficial_com_a_data_na_query(tmp_path):
+    def sono(request):
+        assert request.url.params["date"] == "2026-12-16"
+        return 200, {"deepSleepSeconds": 3600}
+
+    srv = ServidorFalso({"/sleep-service/sleep/dailySleep": sono})
+    assert cliente(srv, tmp_path).get_sleep_data("2026-12-16") == {"deepSleepSeconds": 3600}
 
 
-def test_sem_rota_que_responda_vira_indisponivel(tmp_path):
+def test_404_vira_indisponivel(tmp_path):
     with pytest.raises(IndisponivelError):
-        cliente(ServidorFalso({}), tmp_path).get_spo2_data("2026-10-01")
+        cliente(ServidorFalso({}), tmp_path).get_hrv_data("2026-10-01")
+
+
+def test_metodo_fora_dos_enderecos_nao_e_suportado(tmp_path):
+    c = cliente(ServidorFalso({}), tmp_path)
+    assert c.suporta("get_sleep_data")
+    assert not c.suporta("get_activity_hr_in_timezones")
 
 
 def test_erro_5xx_nao_e_mascarado_como_indisponivel(tmp_path):
@@ -102,16 +105,25 @@ def test_fit_volta_em_bytes(tmp_path):
     assert cliente(srv, tmp_path).download_activity_fit("99") == b"PK\x03\x04zip"
 
 
-def test_hibrido_manda_vo2max_para_o_fallback_e_o_resto_para_a_personal(tmp_path):
+def test_hibrido_usa_o_fallback_so_para_o_que_a_oficial_nao_tem(tmp_path):
     class Fallback:
+        def get_activity_hr_in_timezones(self, aid):
+            return [{"zoneNumber": 2, "secsInZone": 600}]
+
         def get_max_metrics(self, data):
             return {"generic": {"vo2MaxValue": 48}}
 
     srv = ServidorFalso({"/hrv-service/hrv/2026-10-01": (200, {"x": 1})})
     h = ClienteHibrido(cliente(srv, tmp_path), fabrica_fallback=Fallback)
+    # A oficial tem: vai nela
     assert h.get_hrv_data("2026-10-01") == {"x": 1}
+    # A oficial não tem esse método: vai direto no garminconnect
+    assert h.get_activity_hr_in_timezones("99") == [{"zoneNumber": 2, "secsInZone": 600}]
+    # A oficial tem o endereço, mas respondeu 404: cai no garminconnect
     assert h.get_max_metrics("2026-10-01") == {"generic": {"vo2MaxValue": 48}}
-    assert h.origem == {"get_hrv_data": "personal", "get_max_metrics": "garminconnect"}
+    assert h.origem == {"get_hrv_data": "personal",
+                        "get_activity_hr_in_timezones": "garminconnect",
+                        "get_max_metrics": "garminconnect"}
 
 
 def test_hibrido_com_fallback_quebrado_so_derruba_o_que_depende_dele(tmp_path):
@@ -120,10 +132,10 @@ def test_hibrido_com_fallback_quebrado_so_derruba_o_que_depende_dele(tmp_path):
 
     h = ClienteHibrido(cliente(ServidorFalso({}), tmp_path), fabrica_fallback=fabrica)
     with pytest.raises(IndisponivelError):
-        h.get_max_metrics("2026-10-01")
+        h.get_activity_exercise_sets("99")
     # Segunda chamada não tenta logar de novo
     with pytest.raises(IndisponivelError):
-        h.get_max_metrics("2026-10-02")
+        h.get_activity_exercise_sets("100")
 
 
 def test_le_token_sem_expires_in_pelo_exp_do_jwt():

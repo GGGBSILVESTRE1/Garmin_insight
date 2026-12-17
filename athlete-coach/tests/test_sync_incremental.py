@@ -129,3 +129,19 @@ def test_catalogo_nasce_com_o_que_ja_estava_em_cache(tmp_path):
     linhas = Catalogo.abrir(tmp_path / "catalogo.csv").linhas
     assert set(linhas) == {"1", "2"}
     assert linhas["1"].fonte_resumo == "cache" and not linhas["1"].removida_em
+
+
+def test_parser_de_sono_aceita_os_dois_formatos():
+    """garminconnect embrulha em dailySleepDTO; a Personal API devolve na raiz."""
+    from datetime import date
+
+    from ingestion.garmin_api import _parse_sleep
+
+    campos = {"deepSleepSeconds": 3600, "lightSleepSeconds": 14400, "remSleepSeconds": 5400,
+              "awakeSleepSeconds": 600, "sleepScores": {"overall": {"value": 82}},
+              "averageSpO2Value": 95}
+    for payload in ({"dailySleepDTO": campos}, campos):
+        dia = _parse_sleep(date(2026, 12, 16), payload)
+        assert dia.sleep_total_seconds == 3600 + 14400 + 5400
+        assert dia.sleep_score == 82
+        assert dia.spo2 == 95

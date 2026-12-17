@@ -128,11 +128,28 @@ def _decimal(valor):
 # Parsers — um por endpoint
 # ---------------------------------------------------------------------------
 
+def _sono(payload, *campos):
+    """
+    Campo da resposta de sono, nos dois formatos que chegam ao cache:
+
+    - garminconnect: os campos vêm dentro de `dailySleepDTO`
+    - Personal API (oficial): os mesmos campos vêm direto na raiz
+
+    `campos` são nomes alternativos do mesmo campo (o primeiro que existir ganha).
+    Cada nome pode ser uma tupla, para campos aninhados (ex.: sleepScores → overall).
+    """
+    caminhos = []
+    for campo in campos:
+        campo = campo if isinstance(campo, tuple) else (campo,)
+        caminhos += [("dailySleepDTO", *campo), campo]
+    return _buscar(payload, *caminhos)
+
+
 def _parse_sleep(d: date, payload) -> DailyWellness | None:
-    profundo = _inteiro(_buscar(payload, ("dailySleepDTO", "deepSleepSeconds")))
-    leve = _inteiro(_buscar(payload, ("dailySleepDTO", "lightSleepSeconds")))
-    rem = _inteiro(_buscar(payload, ("dailySleepDTO", "remSleepSeconds")))
-    acordado = _inteiro(_buscar(payload, ("dailySleepDTO", "awakeSleepSeconds")))
+    profundo = _inteiro(_sono(payload, "deepSleepSeconds"))
+    leve = _inteiro(_sono(payload, "lightSleepSeconds"))
+    rem = _inteiro(_sono(payload, "remSleepSeconds"))
+    acordado = _inteiro(_sono(payload, "awakeSleepSeconds"))
 
     # O total é somado dos estágios, sem o tempo acordado — mesma definição de
     # garmin_wellness._load_sleep(). Usar o `sleepTimeSeconds` da resposta daria
@@ -147,25 +164,15 @@ def _parse_sleep(d: date, payload) -> DailyWellness | None:
         sleep_light_seconds=leve,
         sleep_awake_seconds=acordado,
         sleep_score=_inteiro(
-            _buscar(
-                payload,
-                ("dailySleepDTO", "sleepScores", "overall", "value"),
-                ("dailySleepDTO", "sleepScores", "overallScore"),
-            )
+            _sono(payload, ("sleepScores", "overall", "value"), ("sleepScores", "overallScore"))
         ),
-        sleep_feedback=_buscar(
-            payload,
-            ("dailySleepDTO", "sleepScores", "overall", "qualifierKey"),
-            ("dailySleepDTO", "sleepScoreFeedback"),
+        sleep_feedback=_sono(
+            payload, ("sleepScores", "overall", "qualifierKey"), "sleepScoreFeedback"
         ),
-        avg_sleep_stress=_decimal(_buscar(payload, ("dailySleepDTO", "avgSleepStress"))),
-        avg_respiration=_decimal(
-            _buscar(
-                payload,
-                ("dailySleepDTO", "averageRespirationValue"),
-                ("dailySleepDTO", "averageRespiration"),
-            )
-        ),
+        avg_sleep_stress=_decimal(_sono(payload, "avgSleepStress")),
+        avg_respiration=_decimal(_sono(payload, "averageRespirationValue", "averageRespiration")),
+        # A resposta de sono da API oficial já traz o SpO2 médio da noite
+        spo2=_decimal(_sono(payload, "averageSpO2Value")),
     )
 
 
