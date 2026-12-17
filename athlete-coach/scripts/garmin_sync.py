@@ -6,7 +6,8 @@ Duas fontes possíveis, escolhidas por --fonte (padrão: auto):
 
 - personal: a Personal API oficial (chave em GARMIN_PERSONAL_API_KEY). Sem
   MFA, token renovado sozinho — é o que deixa o agendador rodar sem você.
-  O que ela não entrega (VO2max) cai no garminconnect, se houver sessão.
+  O que ela não entrega (zonas por atividade, séries, SpO2 diário) cai no
+  garminconnect, se houver sessão.
 - garminconnect: a biblioteca não-oficial, como antes.
 
 auto = personal quando a chave existe no .env, garminconnect quando não.
@@ -72,14 +73,16 @@ def _montar_cliente(escolha: str):
         return None
 
     personal = ClientePersonal.do_ambiente()
-    # Fallback para o que a Personal não tem (VO2max). Só loga se for pedido,
-    # e se falhar (sessão expirada, MFA) derruba só aquele endpoint.
+    # Fallback para o que a API oficial não tem (zonas por atividade, séries,
+    # SpO2 diário). Só faz login se for pedido, e se falhar (sessão expirada,
+    # MFA) derruba só esses dados.
     tem_login = (
         bool(os.environ.get("GARMIN_EMAIL", "").strip())
         or GARMIN_TOKENS.exists()
     )
     fabrica = GarminApiIngestion(GARMIN_API_DIR)._obter_cliente if tem_login else None
-    print(f"Fonte: Personal API{' + garminconnect para VO2max' if fabrica else ''}")
+    extra = " + garminconnect para o que ela não tem" if fabrica else ""
+    print(f"Fonte: Personal API{extra}")
     return ClienteHibrido(personal, fabrica_fallback=fabrica)
 
 

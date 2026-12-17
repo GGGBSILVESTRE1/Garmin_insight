@@ -7,8 +7,7 @@ Não grava nada no cache do pipeline: tudo vai para
 `dados/exploracao_personal/<data-hora>/`, com as respostas cruas e um
 `relatorio.md` que responde três perguntas:
 
-1. Quais rotas funcionam para a sua conta? (a coluna "rota" do relatório é o
-   que deve ficar sozinha em `ROTAS`, no garmin_personal.py)
+1. Os endereços de `ENDERECOS` (garmin_personal.py) respondem para a sua conta?
 2. O payload é igual ao do garminconnect? Compara com o que já está em
    `dados/garmin_api/` para as mesmas atividades e os mesmos dias. Se for, os
    parsers atuais servem sem mudança.
@@ -205,13 +204,10 @@ def main() -> int:
                 json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8"
             )
 
-    # 1. Perfil (de onde sai o displayName, se as rotas de wellness pedirem)
-    perfil, erro = chamar(cliente, "get_social_profile")
-    guardar("perfil", perfil)
-    nome = (perfil or {}).get("displayName") if isinstance(perfil, dict) else None
-    if nome and not cliente._display_name:
-        cliente._display_name = nome  # deixa as rotas com {display_name} serem tentadas
-    linhas.append(("perfil", "-", "ok" if perfil else "falhou", erro or f"displayName={nome}"))
+    # 1. Limites das zonas de FC configurados no relógio
+    zonas, erro = chamar(cliente, "get_heart_rate_zones")
+    guardar("zonas_fc", zonas)
+    linhas.append(("zonas_fc", "-", "ok" if zonas else "falhou", erro or "limites das zonas"))
 
     # 2. Atividades: resumo, detalhes, FIT, comparados com o cache
     ids = args.atividades or escolher_atividades()
@@ -227,15 +223,6 @@ def main() -> int:
         linhas.append(("resumo", aid, cmp["situacao"] if not erro else "falhou",
                        erro or _detalhe(cmp)))
 
-        for metodo, pasta in (("get_activity_hr_in_timezones", "hr_zones"),
-                              ("get_activity_power_in_timezones", "power_zones"),
-                              ("get_activity_exercise_sets", "exercise_sets")):
-            payload, erro = chamar(cliente, metodo, aid)
-            guardar(f"{pasta}_{aid}", payload)
-            cmp = comparar(_ler(GARMIN_API_DIR / pasta / f"{aid}.json"), payload)
-            linhas.append((pasta, aid, "falhou" if erro else cmp["situacao"],
-                           erro or _detalhe(cmp)))
-
         fit, erro = chamar(cliente, "download_activity_fit", aid)
         guardar(f"fit_{aid}.zip", fit)
         info = inspecionar_fit(fit) if fit else {}
@@ -245,7 +232,7 @@ def main() -> int:
     # 3. Wellness nos mesmos dias que já estão no cache
     for dia in escolher_dias(args.dias):
         for metodo, pasta in (("get_sleep_data", "sleep"), ("get_stats", "summary"),
-                              ("get_hrv_data", "hrv"), ("get_spo2_data", "spo2"),
+                              ("get_hrv_data", "hrv"), ("get_max_metrics", "vo2max"),
                               ("get_daily_heart_rate", None)):
             payload, erro = chamar(cliente, metodo, dia)
             guardar(f"{metodo}_{dia}", payload)
@@ -276,9 +263,9 @@ def main() -> int:
         "|---|---|---|---|",
         *[f"| {i} | {a} | {r} | {d.replace('|', '/')} |" for i, a, r, d in linhas],
         "",
-        "## Rotas tentadas (método, rota, HTTP)",
+        "## Endereços chamados (método, endereço, HTTP)",
         "",
-        "Rotas com 2xx são as que devem ficar em `ROTAS` (garmin_personal.py).",
+        "2xx = funcionou. Os endereços ficam em `ENDERECOS` (garmin_personal.py).",
         "",
         *[f"- `{m}` `{r}` → {s}" for m, r, s in rotas],
     ]
