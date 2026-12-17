@@ -143,3 +143,9 @@ def tabela_correlacoes(df, pares, min_n=10):
     return tabela.reindex(
         tabela["r_spearman"].abs().sort_values(ascending=False).index
     ).reset_index(drop=True)
+
+
+def temperatura_dado(latitude, longitude, start_date, end_date):
+    """
+    Retorna a temperatura média diária (°C) para o ponto e período dados.
+    """

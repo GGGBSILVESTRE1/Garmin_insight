@@ -30,6 +30,7 @@ Agendamento no Windows (semanal, segunda de manhã):
 A PRIMEIRA execução tem que ser manual, no terminal: o login do Garmin pode
 pedir MFA e precisa de alguém para digitar. Depois disso a sessão fica salva.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -40,6 +41,7 @@ from pathlib import Path
 
 from config import ROOT
 from processing.estado import registrar
+from processing.qualidade import checar_tudo
 
 SCRIPTS = Path(__file__).resolve().parent
 
@@ -67,12 +69,35 @@ def _rodar(nome: str, script: str, args: list[str] | None = None) -> dict:
     return {"nome": nome, "ok": ok, "detalhe": detalhe}
 
 
+def _checar_qualidade() -> dict:
+    print(f"\n{'=' * 62}\nChecar qualidade\n{'=' * 62}")
+
+    try:
+        problemas = checar_tudo()
+    except Exception as erro:  # noqa: BLE001 - checagem quebrada não pode derrubar o registro
+        return {"nome": "Checar qualidade", "ok": False, "detalhe": f"erro: {erro}"}
+
+    if not problemas:
+        print("Tudo certo.")
+    for nivel, tabela, mensagem in problemas:
+        print(f"  {nivel.upper():6} {tabela}: {mensagem}")
+
+    falhas = [f"{tabela}: {mensagem}" for nivel, tabela, mensagem in problemas if nivel == "falha"]
+    return {
+        "nome": "Checar qualidade",
+        "ok": not falhas,
+        "detalhe": "; ".join(falhas) if falhas else "ok",
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Atualização semanal do athlete-coach")
-    parser.add_argument("--sem-rede", action="store_true",
-                        help="pula a sincronização e só reprocessa os CSVs")
-    parser.add_argument("--relatorio", action="store_true",
-                        help="imprime o relatório da semana ao final")
+    parser.add_argument(
+        "--sem-rede", action="store_true", help="pula a sincronização e só reprocessa os CSVs"
+    )
+    parser.add_argument(
+        "--relatorio", action="store_true", help="imprime o relatório da semana ao final"
+    )
     args = parser.parse_args()
 
     inicio = datetime.now()
@@ -86,7 +111,7 @@ def main() -> int:
     # Reprocessa mesmo se o sync falhou: o que já está em cache continua valendo,
     # e um CSV reconstruído a partir de dado antigo é melhor que nenhum CSV.
     etapas.append(_rodar("Reprocessar CSVs", "export_context.py"))
-
+    etapas.append(_checar_qualidade())
     estado = registrar(etapas)
 
     print(f"\n{'=' * 62}")

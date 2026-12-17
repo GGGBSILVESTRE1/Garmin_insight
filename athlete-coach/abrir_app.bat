@@ -1,0 +1,6 @@
+@echo off
+cd /d "%~dp0"
+echo Atualizando dados do Garmin...
+"..\.venv\Scripts\python.exe" scripts\atualizar.py >> dados\atualizar.log 2>&1
+echo Abrindo o app...
+"..\.venv\Scripts\python.exe" -m streamlit run app\app.py

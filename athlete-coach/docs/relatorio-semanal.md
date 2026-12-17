@@ -16,7 +16,6 @@ gráfico inteiro.
 O relatório semanal responde outra coisa: **"como foi esta semana em relação às
 últimas"**. É pergunta diferente e por isso caminho de código diferente.
 
-A distinção não é cosmética. Ela determina o formato do dado:
 
 | | Notebook | Relatório |
 |---|---|---|
